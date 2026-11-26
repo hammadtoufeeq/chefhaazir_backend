@@ -1,5 +1,5 @@
 import express from 'express'
-import { getMyStore, getMyItems, createItem, updateItem, deleteItem, getStores, getItems, getMyOrders, updateOrderStatus, verifyReturn } from '../controllers/groceryController.js'
+import { getMyStore, getMyItems, createItem, updateItem, deleteItem, getStores, getItems, getMyOrders, updateOrderStatus, verifyReturn, getStoreNotifications } from '../controllers/groceryController.js'
 import { protect, requireRole } from '../middleware/authMiddleware.js'
 import { validate } from '../middleware/validate.js'
 import { createItemSchema, updateItemSchema } from '../zod-validator/grocery_zod_schema.js'
@@ -12,6 +12,7 @@ const router = express.Router()
 router.get('/my-store', protect, requireRole('grocery_owner'), getMyStore)
 router.get('/my-items', protect, requireRole('grocery_owner'), getMyItems)
 router.get('/stats', protect, requireRole('grocery_owner'), getStoreStats)
+router.get('/notifications', protect, requireRole('grocery_owner'), getStoreNotifications)
 router.post('/items', protect, requireRole('grocery_owner'), validate(createItemSchema), createItem)
 router.patch('/items/:id', protect, requireRole('grocery_owner'), validate(updateItemSchema), updateItem)
 router.delete('/items/:id', protect, requireRole('grocery_owner'), deleteItem)

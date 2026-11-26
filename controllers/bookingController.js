@@ -204,22 +204,141 @@ export const getMyBookingNotifications = async (req, res) => {
     const bookings = await Booking.find({
         customer: req.user._id,
         status: { $in: ['confirmed', 'completed', 'cancelled', 'disputed'] },
-        respondedAt: { $gte: since }
+        $or: [
+            { respondedAt: { $gte: since } },
+            { updatedAt: { $gte: since } }
+        ]
     })
         .populate('chef', 'name')
-        .select('date slot status respondedAt chef')
-        .sort({ respondedAt: -1 })
-        .limit(10)
+        .select('date slot status respondedAt updatedAt chef cancelledBy cancelReason')
+        .sort({ updatedAt: -1, respondedAt: -1 })
+        .limit(15)
 
-    res.status(200).json({ status: 'success', notifications: bookings.map((booking) => ({
-        bookingId: booking._id,
-        type: 'booking_accepted',
-        chefName: booking.chef?.name || 'Your chef',
-        date: booking.date,
-        slot: booking.slot,
-        respondedAt: booking.respondedAt,
-        bookingStatus: booking.status
-    })) })
+    res.status(200).json({ status: 'success', notifications: bookings.map((booking) => {
+        const isCancelled = booking.status === 'cancelled'
+        const isChefCancelled = isCancelled && booking.cancelledBy === 'chef'
+        let type = 'booking_accepted'
+        let title = 'Chef accepted'
+        let message = `${booking.chef?.name || 'Your chef'} accepted your request for ${booking.date} · ${booking.slot}`
+
+        if (isCancelled) {
+            type = 'booking_cancelled'
+            title = isChefCancelled ? 'Chef cancelled booking' : 'Booking cancelled'
+            message = isChefCancelled
+                ? `${booking.chef?.name || 'The chef'} cancelled your booking for ${booking.date} · ${booking.slot}${booking.cancelReason ? `: "${booking.cancelReason}"` : '.'}`
+                : `Booking for ${booking.date} · ${booking.slot} was cancelled.`
+        } else if (booking.status === 'completed') {
+            type = 'booking_completed'
+            title = 'Booking completed'
+            message = `Your booking for ${booking.date} · ${booking.slot} has been marked completed.`
+        }
+
+        return {
+            bookingId: booking._id,
+            type,
+            title,
+            message,
+            chefName: booking.chef?.name || 'Your chef',
+            date: booking.date,
+            slot: booking.slot,
+            respondedAt: booking.respondedAt || booking.updatedAt,
+            bookingStatus: booking.status,
+            cancelledBy: booking.cancelledBy,
+            cancelReason: booking.cancelReason
+        }
+    }) })
+}
+
+export const getChefNotifications = async (req, res) => {
+    const chefId = req.user._id
+    await refreshBookingStatuses({ chef: chefId })
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+
+    // 1. Pending booking requests (new customer orders)
+    const pendingBookings = await Booking.find({
+        chef: chefId,
+        status: 'pending'
+    })
+        .populate('customer', 'name phone')
+        .select('customer date slot note totalFromCustomer createdAt expiresAt')
+        .sort({ createdAt: -1 })
+        .limit(15)
+
+    // 2. Grocery status updates (packed, out_for_delivery, delivered_to_chef, return_requested)
+    const groceryBookings = await Booking.find({
+        chef: chefId,
+        groceryStatus: { $in: ['packed', 'out_for_delivery', 'delivered_to_chef', 'return_requested'] },
+        updatedAt: { $gte: since }
+    })
+        .populate('customer', 'name')
+        .populate({ path: 'groceryStore', select: 'name city owner', populate: { path: 'owner', select: 'name phone' } })
+        .select('customer date slot groceryStatus groceryStore groceryItems grocerySubtotal groceryShippedAt groceryDeliveredAt updatedAt')
+        .sort({ updatedAt: -1 })
+        .limit(15)
+
+    const notifications = []
+
+    for (const b of pendingBookings) {
+        notifications.push({
+            id: `pending_${b._id}`,
+            bookingId: b._id,
+            type: 'new_order',
+            title: 'New Booking Request',
+            message: `${b.customer?.name || 'A customer'} sent a booking request for ${b.date} · ${b.slot}`,
+            date: b.date,
+            slot: b.slot,
+            customerName: b.customer?.name || 'Customer',
+            totalAmount: b.totalFromCustomer,
+            createdAt: b.createdAt,
+            target: 'order',
+            actionUrl: `/chef/requests?bookingId=${b._id}`
+        })
+    }
+
+    for (const b of groceryBookings) {
+        const isShipped = b.groceryStatus === 'out_for_delivery'
+        const isDelivered = b.groceryStatus === 'delivered_to_chef'
+        const isPacked = b.groceryStatus === 'packed'
+        const isReturn = b.groceryStatus === 'return_requested'
+
+        let title = 'Grocery Update'
+        let message = `Grocery status updated to ${b.groceryStatus.replaceAll('_', ' ')}`
+
+        if (isShipped) {
+            title = 'Groceries Shipped to You'
+            message = `${b.groceryStore?.name || 'The grocery store'} has shipped ingredients for ${b.customer?.name || 'Customer'}'s booking to your address.`
+        } else if (isDelivered) {
+            title = 'Groceries Delivered'
+            message = `Ingredients for ${b.customer?.name || 'Customer'}'s booking have been delivered.`
+        } else if (isPacked) {
+            title = 'Groceries Packed'
+            message = `${b.groceryStore?.name || 'The grocery store'} packed the ingredients for ${b.customer?.name || 'Customer'}'s booking.`
+        } else if (isReturn) {
+            title = 'Grocery Return Requested'
+            message = `Return requested for groceries on ${b.customer?.name || 'Customer'}'s booking.`
+        }
+
+        notifications.push({
+            id: `grocery_${b._id}_${b.groceryStatus}`,
+            bookingId: b._id,
+            type: 'grocery_status',
+            groceryStatus: b.groceryStatus,
+            title,
+            message,
+            date: b.date,
+            slot: b.slot,
+            customerName: b.customer?.name || 'Customer',
+            storeName: b.groceryStore?.name || 'Grocery store',
+            createdAt: b.groceryDeliveredAt || b.groceryShippedAt || b.updatedAt,
+            target: 'grocery',
+            actionUrl: `/chef/bookings?bookingId=${b._id}&openGrocery=true`
+        })
+    }
+
+    // Sort newest first
+    notifications.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+
+    res.status(200).json({ status: 'success', notifications })
 }
 
 export const getChefBookings = async (req, res) => {
@@ -433,6 +552,7 @@ export const cancelBooking = async (req, res) => {
     booking.slotLocked = false
     booking.cancelledBy = role === 'admin' ? 'admin' : isChef ? 'chef' : 'user'
     booking.cancelReason = req.body.reason
+    booking.respondedAt = new Date()
     // Groceries not yet with the chef are simply cancelled; delivered ones need a return
     if (['ordered', 'packed', 'out_for_delivery'].includes(booking.groceryStatus)) {
         booking.groceryStatus = 'cancelled'

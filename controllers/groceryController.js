@@ -335,3 +335,66 @@ export const verifyReturn = async (req, res) => {
 
     res.status(200).json({ status: 'success', message: 'Return verified' })
 }
+
+export const getStoreNotifications = async (req, res) => {
+    const store = await findMyStore(req.user._id, false)
+    if (!store) {
+        return res.status(200).json({ status: 'success', notifications: [] })
+    }
+
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+
+    // Find cancelled bookings or returns for this grocery store
+    const relevantBookings = await Booking.find({
+        groceryStore: store._id,
+        groceryItems: { $exists: true, $not: { $size: 0 } },
+        $or: [
+            { status: 'cancelled', updatedAt: { $gte: since } },
+            { groceryStatus: { $in: ['return_requested', 'return_verified'] }, updatedAt: { $gte: since } }
+        ]
+    })
+        .populate('chef', 'name phone')
+        .populate('customer', 'name phone')
+        .select('date slot status groceryStatus groceryItems grocerySubtotal cancelledBy cancelReason updatedAt chef customer')
+        .sort({ updatedAt: -1 })
+        .limit(20)
+
+    const notifications = relevantBookings.map((b) => {
+        const isChefCancelled = b.status === 'cancelled' && b.cancelledBy === 'chef'
+        const isReturn = b.groceryStatus === 'return_requested'
+
+        let type = 'order_cancelled'
+        let title = 'Order Cancelled'
+        let message = `Order for ${b.customer?.name || 'Customer'} on ${b.date} · ${b.slot} was cancelled.`
+
+        if (isReturn) {
+            type = 'return_requested'
+            title = 'Grocery Return Requested'
+            message = `Chef ${b.chef?.name || 'Chef'} has initiated a grocery return. Please ask/coordinate to receive groceries back.`
+        } else if (isChefCancelled) {
+            type = 'chef_cancelled'
+            title = 'Chef Cancelled Booking'
+            message = `Chef ${b.chef?.name || 'Chef'} cancelled the booking for ${b.date} · ${b.slot}. Do not dispatch groceries (or ask for return if delivered).`
+        }
+
+        return {
+            id: `store_notif_${b._id}_${b.status}_${b.groceryStatus}`,
+            bookingId: b._id,
+            type,
+            title,
+            message,
+            date: b.date,
+            slot: b.slot,
+            chefName: b.chef?.name || 'Chef',
+            chefPhone: b.chef?.phone || '',
+            customerName: b.customer?.name || 'Customer',
+            groceryStatus: b.groceryStatus,
+            bookingStatus: b.status,
+            cancelledBy: b.cancelledBy,
+            cancelReason: b.cancelReason,
+            createdAt: b.updatedAt
+        }
+    })
+
+    res.status(200).json({ status: 'success', notifications })
+}
