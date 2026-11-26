@@ -26,6 +26,13 @@ export const getMyEarnings = async (req, res) => {
     const awaiting = await Settlement.findOne({ chef: chefId, status: 'submitted' }).select('amount method transactionId submittedAt')
     const blocked = await isChefPaymentBlocked(chefId)
 
+    // NEW: Calculate total lifetime earnings (all completed bookings)
+    const lifetimeEarnings = await Booking.aggregate([
+        { $match: { chef: chefId, status: 'completed' } },
+        { $group: { _id: null, total: { $sum: { $subtract: ['$chefRate', '$commissionAmount'] } } } }
+    ])
+    const totalEarnings = lifetimeEarnings[0]?.total || 0
+
     // Completed, unpaid bookings are visible immediately, even while the
     // customer's 24-hour issue window is still open.
     const recent = await Booking.find({ chef: chefId, status: 'completed', settlement: null })
@@ -38,6 +45,7 @@ export const getMyEarnings = async (req, res) => {
     res.status(200).json({
         status: 'success',
         summary: {
+            totalEarnings, // NEW: lifetime total earned (after commission)
             totalDue,
             payableBookings: payable.length,
             completedUnsettledBookings: recent.length,
