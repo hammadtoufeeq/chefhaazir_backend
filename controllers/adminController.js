@@ -283,6 +283,7 @@ export const updateStoreApproval = async (req, res) => {
 }
 
 // One card per chef: amount due, payment waiting for verification, last verified payment
+// One card per chef: amount due, payment waiting for verification, last verified payment
 export const getChefPayments = async (req, res) => {
     // These are the two finance figures shown to admins. A submitted payment
     // moves from pending to earned only after an admin verifies it.
@@ -291,23 +292,41 @@ export const getChefPayments = async (req, res) => {
             { $match: { status: { $in: ['submitted', 'verified'] } } },
             { $group: { _id: '$status', amount: { $sum: '$amount' }, payments: { $sum: 1 } } }
         ]),
-    // Aggregation: group every unpaid payable booking by chef and add up what is owed
-    Booking.aggregate([
-        { $match: payableFilter() },
-        {
-            $group: {
-                _id: '$chef',
-                bookings: { $sum: 1 },
-                commission: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, '$commissionAmount', 0] } },
-                groceries: { $sum: '$grocerySubtotal' },
-                delivery: { $sum: '$deliveryFee' }
-            }
-        },
-        { $addFields: { totalDue: { $add: ['$commission', '$groceries', '$delivery'] } } }
-    ])
+        // Aggregation: group every unpaid payable booking by chef and add up what is owed
+        Booking.aggregate([
+            { $match: payableFilter() },
+            {
+                $group: {
+                    _id: '$chef',
+                    bookings: { $sum: 1 },
+                    commission: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, '$commissionAmount', 0] } },
+                    groceries: { $sum: '$grocerySubtotal' },
+                    delivery: { $sum: '$deliveryFee' }
+                }
+            },
+            { $addFields: { totalDue: { $add: ['$commission', '$groceries', '$delivery'] } } }
+        ])
     ])
 
-    const awaiting = await Settlement.find({ status: 'submitted' }).select('chef amount method transactionId submittedAt')
+    const awaiting = await Settlement.find({ status: 'submitted' }).select('chef amount method transactionId submittedAt bookings')
+    // NEW: Look up the bookings inside each submitted settlement so we can show the submitted breakdown
+    const awaitingBookings = await Promise.all(awaiting.map(async (s) => {
+        if (!s.bookings || s.bookings.length === 0) return { chefId: String(s.chef), breakdown: { bookings: 0, commission: 0, groceries: 0, delivery: 0 } }
+        const rows = await Booking.aggregate([
+            { $match: { _id: { $in: s.bookings } } },
+            {
+                $group: {
+                    _id: null,
+                    bookings: { $sum: 1 },
+                    commission: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, '$commissionAmount', 0] } },
+                    groceries: { $sum: '$grocerySubtotal' },
+                    delivery: { $sum: '$deliveryFee' }
+                }
+            }
+        ])
+        return { chefId: String(s.chef), breakdown: rows[0] || { bookings: 0, commission: 0, groceries: 0, delivery: 0 } }
+    }))
+    const awaitingBreakdownMap = new Map(awaitingBookings.map((row) => [row.chefId, row.breakdown]))
 
     const lastVerified = await Settlement.aggregate([
         { $match: { status: 'verified' } },
@@ -326,14 +345,19 @@ export const getChefPayments = async (req, res) => {
         const dueRow = due.find((d) => String(d._id) === id)
         const waiting = awaiting.find((a) => String(a.chef) === id)
         const last = lastVerified.find((l) => String(l._id) === id)
+
+        // If there's a submitted settlement, show its breakdown instead of the (now zero) current due
+        const submittedBreakdown = awaitingBreakdownMap.get(id)
+        const breakdown = submittedBreakdown || (dueRow
+            ? { bookings: dueRow.bookings, commission: dueRow.commission, groceries: dueRow.groceries, delivery: dueRow.delivery }
+            : { bookings: 0, commission: 0, groceries: 0, delivery: 0 })
+
         return {
             chefId: chef._id,
             name: chef.name,
             phone: chef.phone,
             totalDue: dueRow ? dueRow.totalDue : 0,
-            breakdown: dueRow
-                ? { bookings: dueRow.bookings, commission: dueRow.commission, groceries: dueRow.groceries, delivery: dueRow.delivery }
-                : { bookings: 0, commission: 0, groceries: 0, delivery: 0 },
+            breakdown,
             awaitingVerification: waiting || null,
             lastVerifiedPayment: last ? { amount: last.amount, verifiedAt: last.verifiedAt } : null,
             paymentBlocked: blockedIds.includes(id)

@@ -139,3 +139,30 @@ export const updateMe = async (req, res) => {
         user: { id: user._id, name: user.name, email: user.email, role: user.role, city: user.city, address: user.address, phone: user.phone }
     })
 }
+// ... existing imports and code ...
+
+export const updateMyPassword = async (req, res) => {
+    const { currentPassword, newPassword } = req.body
+    const user = await User.findById(req.user._id).select('+password')
+    
+    if (!user) {
+        const error = new Error('User not found')
+        error.statusCode = 404
+        throw error
+    }
+
+    const isMatch = await bcrypt.compare(currentPassword, user.password)
+    if (!isMatch) {
+        const error = new Error('Incorrect current password')
+        error.statusCode = 401
+        throw error
+    }
+
+    user.password = await bcrypt.hash(newPassword, 12)
+    await user.save()
+
+    res.status(200).json({
+        status: 'success',
+        message: 'Password updated successfully'
+    })
+}

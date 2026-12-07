@@ -1,10 +1,11 @@
 import express from 'express'
 import { getMyProfile, getMyDashboardAnalytics, updateMyProfile, updateMyAvailability, acceptContract, verifyOtp, requestChefOtp, getChefs, getChefFilters, getChefById } from '../controllers/chefController.js'
-import { protect, requireRole } from '../middleware/authMiddleware.js'
+import { protect, requireRole, softProtect } from '../middleware/authMiddleware.js'
 import { validate } from '../middleware/validate.js'
 import { getChefAvailability } from '../controllers/bookingController.js'
 import { getMyEarnings } from '../controllers/settlementController.js'
 import { updateChefProfileSchema, chefAvailabilityUpdateSchema, acceptContractSchema, verifyOtpSchema } from '../zod-validator/chef_zod_schema.js'
+
 const router = express.Router()
 
 router.get('/me/dashboard', protect, requireRole('chef'), getMyDashboardAnalytics)
@@ -20,6 +21,8 @@ router.get('/me/earnings', protect, requireRole('chef'), getMyEarnings)
 router.get('/', getChefs)
 router.get('/filters', getChefFilters)
 router.get('/:id', getChefById)
-router.get('/:id/availability', getChefAvailability)
+
+// Soft-protected: guests fall through as guests; a chef viewing their own calendar bypasses public checks
+router.get('/:id/availability', softProtect, getChefAvailability)
 
 export default router

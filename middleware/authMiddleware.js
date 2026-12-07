@@ -41,3 +41,23 @@ export const requireRole = (...roles) => {
         next()
     }
 }
+
+// Sets req.user if a valid access cookie exists, but never blocks the request.
+// Used for endpoints where the response differs for guests vs. the owner (e.g. chef viewing their own availability).
+export const softProtect = async (req, res, next) => {
+    const accessToken = req.cookies.accessToken
+    if (!accessToken) return next() // guest, req.user stays undefined
+
+    let decoded
+    try {
+        decoded = jwt.verify(accessToken, process.env.ACCESS_TOKEN_SECRET)
+    } catch {
+        return next() // expired/invalid token: treat as guest
+    }
+
+    const user = await User.findById(decoded.id)
+    if (user && user.status === 'active') {
+        req.user = user
+    }
+    next()
+}

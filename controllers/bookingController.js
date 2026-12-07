@@ -278,6 +278,27 @@ export const getChefNotifications = async (req, res) => {
 
     const notifications = []
 
+    // NEW: Payment due / blocked notification
+    // If the chef is blocked, show a prominent alert with a link to the earnings page.
+    // If not blocked, don't add anything (chef won't see it until it matters).
+    const blocked = await isChefPaymentBlocked(chefId)
+    if (blocked) {
+        // Get the exact amount owed from the same helper the earnings page uses
+        const { payableFilter: filterFn, amountOwed } = await import('../utils/payments.js')
+        const payable = await Booking.find(filterFn({ chef: chefId }))
+        const totalDue = payable.reduce((sum, b) => sum + amountOwed(b), 0)
+
+        notifications.push({
+            id: 'payment_due_blocked',
+            type: 'payment_due',
+            title: 'Payment overdue – Account paused',
+            message: `You owe Chef Haazir ${new Intl.NumberFormat('en-PK', { style: 'currency', currency: 'PKR', maximumFractionDigits: 0 }).format(totalDue)} in platform commission. Pay now to receive new orders.`,
+            createdAt: new Date(),
+            target: 'earnings',
+            actionUrl: '/chef/earnings'
+        })
+    }
+
     for (const b of pendingBookings) {
         notifications.push({
             id: `pending_${b._id}`,
@@ -291,7 +312,7 @@ export const getChefNotifications = async (req, res) => {
             totalAmount: b.totalFromCustomer,
             createdAt: b.createdAt,
             target: 'order',
-            actionUrl: `/chef/requests?bookingId=${b._id}`
+            actionUrl: `/chef/bookings?status=pending&bookingId=${b._id}`
         })
     }
 
@@ -495,7 +516,19 @@ export const getChefAvailability = async (req, res) => {
     }
     const { date } = result.data
 
-    const chefProfile = await findBookableChef(id)
+    // If this is the chef viewing their own profile, use a relaxed lookup
+    // (req.user is set by softProtect on the route)
+    const isOwnProfile = req.user && req.user.role === 'chef'
+    let chefProfile = null
+
+    if (isOwnProfile) {
+        chefProfile = await ChefProfile.findOne({ _id: id, user: req.user._id }).populate('user', 'name status')
+    }
+    // Otherwise (guest/customer/other chef/admin), fall back to the strict public lookup
+    if (!chefProfile) {
+        chefProfile = await findBookableChef(id)
+    }
+
     const unavailableSlots = new Set(chefProfile.unavailableSlots.filter((entry) => entry.date === date).map((entry) => entry.slot))
     const lockedBookings = await Booking.find({ chef: chefProfile.user._id, date, slotLocked: true }).select('slot')
     const lockedSlots = lockedBookings.map((b) => b.slot)
