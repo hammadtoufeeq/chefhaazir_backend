@@ -11,6 +11,7 @@ import bookingRoutes from './routes/bookingRoutes.js'
 import settlementRoutes from './routes/settlementRoutes.js'
 import issueRoutes from './routes/issueRoutes.js'
 import reviewRoutes from './routes/reviewRoutes.js'
+import contactRoutes from './routes/contactRoutes.js'
 import { UPLOAD_ROOT } from './utils/imageStorage.js'
 
 const app = express()
@@ -52,6 +53,7 @@ app.use('/api/bookings', bookingRoutes)
 app.use('/api/settlements', settlementRoutes)
 app.use('/api/issues', issueRoutes)
 app.use('/api/reviews', reviewRoutes)
+app.use('/api/contact', contactRoutes)
 
 
 app.use((req, res) => {
