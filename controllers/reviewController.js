@@ -88,7 +88,7 @@ export const getChefReviews = async (req, res) => {
     const filter = { reviewee: profile.user, direction: 'customer_to_chef' }
     const [total, reviews, breakdown] = await Promise.all([
         Review.countDocuments(filter),
-        Review.find(filter).populate('reviewer', 'name').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
+        Review.find(filter).populate('reviewer', 'name avatar').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
         Review.aggregate([{ $match: filter }, { $group: { _id: '$rating', count: { $sum: 1 } } }])
     ])
 
@@ -99,7 +99,7 @@ export const getChefReviews = async (req, res) => {
             ratingCount: profile.ratingCount,
             stars: Object.fromEntries([5, 4, 3, 2, 1].map((s) => [s, breakdown.find((b) => b._id === s)?.count || 0]))
         },
-        reviews: reviews.map((r) => ({ id: r._id, rating: r.rating, comment: r.comment, reviewer: shortName(r.reviewer?.name), createdAt: r.createdAt })),
+        reviews: reviews.map((r) => ({ id: r._id, rating: r.rating, comment: r.comment, reviewer: shortName(r.reviewer?.name), reviewerPhoto: r.reviewer?.avatar || null, createdAt: r.createdAt })),
         pagination: { page, limit, total, totalPages: Math.ceil(total / limit) }
     })
 }

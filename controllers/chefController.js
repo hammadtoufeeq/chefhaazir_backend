@@ -372,7 +372,7 @@ export const getChefs = async (req, res) => {
     // Step 3: count all matches, then fetch only this page
     const total = await ChefProfile.countDocuments(profileFilter)
     const profiles = await ChefProfile.find(profileFilter)
-        .populate('user', 'name')
+        .populate('user', 'name avatar')
         .sort(sort === 'price_asc' ? { ratePerSlot: 1, _id: 1 } : sort === 'price_desc' ? { ratePerSlot: -1, _id: 1 } : sort === 'rating' ? { ratingAverage: -1, ratingCount: -1, _id: 1 } : { createdAt: -1, _id: 1 })
         .skip((page - 1) * limit)
         .limit(limit)
@@ -382,6 +382,7 @@ export const getChefs = async (req, res) => {
         chefs: profiles.map((profile) => ({
             id: profile._id,
             name: profile.user.name,
+            photo: profile.user.avatar || null,
             city: profile.city,
             cuisines: profile.cuisines,
             ratePerSlot: profile.ratePerSlot,
@@ -445,7 +446,7 @@ export const getChefById = async (req, res) => {
     }
 
     const profile = await ChefProfile.findOne({ _id: id, approvalStatus: 'approved', phoneVerified: true })
-        .populate('user', 'name status')
+        .populate('user', 'name status avatar')
     if (!profile || profile.user.status !== 'active' || await isChefPaymentBlocked(profile.user._id)) {
         const error = new Error('Chef not found')
         error.statusCode = 404
@@ -457,10 +458,13 @@ export const getChefById = async (req, res) => {
         chef: {
             id: profile._id,
             name: profile.user.name,
+            photo: profile.user.avatar || null,
             city: profile.city,
             cuisines: profile.cuisines,
             ratePerSlot: profile.ratePerSlot,
-            bio: profile.bio
+            bio: profile.bio,
+            ratingAverage: profile.ratingAverage || 0,
+            ratingCount: profile.ratingCount || 0
         }
     })
 }

@@ -11,6 +11,7 @@ import bookingRoutes from './routes/bookingRoutes.js'
 import settlementRoutes from './routes/settlementRoutes.js'
 import issueRoutes from './routes/issueRoutes.js'
 import reviewRoutes from './routes/reviewRoutes.js'
+import { UPLOAD_ROOT } from './utils/imageStorage.js'
 
 const app = express()
 const PORT = process.env.PORT || 5000
@@ -23,6 +24,9 @@ app.use(cors({
 app.use(express.json())
 
 app.use(cookieParser())
+
+// Uploaded profile photos (until Cloudinary is set up)
+app.use('/uploads', express.static(UPLOAD_ROOT, { maxAge: '7d', index: false, dotfiles: 'deny' }))
 
 // Health check works even if the database is down
 app.get('/', (req, res) => {

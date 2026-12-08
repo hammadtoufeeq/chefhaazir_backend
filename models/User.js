@@ -48,6 +48,8 @@ const userSchema = new mongoose.Schema(
         suspendedReason: {
             type: String
         },
+        // Profile photo URL (customers and chefs upload it themselves)
+        avatar: { type: String, default: null },
         // Average of the star ratings this customer (rated by chefs, visible to chefs only) has received (kept up to date by reviews)
         ratingAverage: { type: Number, default: 0, min: 0, max: 5 },
         ratingCount: { type: Number, default: 0, min: 0 },

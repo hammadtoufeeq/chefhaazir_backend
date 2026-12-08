@@ -177,7 +177,7 @@ export const getMyBookings = async (req, res) => {
 
     const total = await Booking.countDocuments(filter)
     const bookings = await Booking.find(filter)
-        .populate('chef', 'name')
+        .populate('chef', 'name avatar')
         .select('-payableToPlatform -commissionAmount -commissionRate')
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
@@ -210,7 +210,7 @@ export const getMyBookingNotifications = async (req, res) => {
             { updatedAt: { $gte: since } }
         ]
     })
-        .populate('chef', 'name')
+        .populate('chef', 'name avatar')
         .select('date slot status respondedAt updatedAt chef cancelledBy cancelReason')
         .sort({ updatedAt: -1, respondedAt: -1 })
         .limit(15)
@@ -372,7 +372,7 @@ export const getChefBookings = async (req, res) => {
 
     const total = await Booking.countDocuments(filter)
     const bookings = await Booking.find(filter)
-        .populate('customer', 'name ratingAverage ratingCount')
+        .populate('customer', 'name avatar ratingAverage ratingCount')
         // The store delivering this booking's groceries, so the chef can contact it
         .populate({ path: 'groceryStore', select: 'name city owner', populate: { path: 'owner', select: 'name phone' } })
         .sort({ slotStart: 1 })

@@ -1,4 +1,5 @@
 import bcrypt from 'bcrypt'
+import { saveImage, deleteImage } from '../utils/imageStorage.js'
 import User from '../models/User.js'
 import { cookieOptions, ACCESS_COOKIE_MAX_AGE, REFRESH_COOKIE_MAX_AGE } from '../utils/cookies.js'
 import ChefProfile from '../models/ChefProfile.js'
@@ -25,7 +26,7 @@ export const registerUser = async (req, res) => {
         address,
         role : 'user'
     })
-    res.status(201).json({ status: 'success', message: 'User registered successfully', user: { id: user._id, name: user.name, email: user.email, role: user.role, city: user.city } })
+    res.status(201).json({ status: 'success', message: 'User registered successfully', user: { id: user._id, name: user.name, email: user.email, role: user.role, city: user.city, avatar: user.avatar || null } })
 }
 export const login = async (req, res) => {
     const { email, password } = req.body
@@ -59,7 +60,7 @@ export const login = async (req, res) => {
     res.cookie('refreshToken', refreshToken, { ...cookieOptions(), maxAge: REFRESH_COOKIE_MAX_AGE })
 
 
-    res.status(200).json({ status: 'success', message: 'Login successful', user: { id: user._id, name: user.name, email: user.email, role: user.role, city: user.city } })
+    res.status(200).json({ status: 'success', message: 'Login successful', user: { id: user._id, name: user.name, email: user.email, role: user.role, city: user.city, avatar: user.avatar || null } })
 }
 export const refresh = async (req, res) => {
     const refreshToken = req.cookies.refreshToken
@@ -103,7 +104,7 @@ export const logout = async (req, res) => {
     res.status(200).json({ status: 'success', message: 'Logged out successfully' })
 }
 export const getMe = async (req, res) => {
-    res.status(200).json({ status: 'success', user: { id: req.user._id, name: req.user.name, email: req.user.email, role: req.user.role, city: req.user.city, address: req.user.address, phone: req.user.phone } })
+    res.status(200).json({ status: 'success', user: { id: req.user._id, name: req.user.name, email: req.user.email, role: req.user.role, city: req.user.city, address: req.user.address, phone: req.user.phone, avatar: req.user.avatar || null } })
 }
 
 export const updateMe = async (req, res) => {
@@ -136,7 +137,7 @@ export const updateMe = async (req, res) => {
         message: phoneNeedsVerification
             ? 'Profile updated. Your new phone number must be verified again by OTP'
             : 'Profile updated',
-        user: { id: user._id, name: user.name, email: user.email, role: user.role, city: user.city, address: user.address, phone: user.phone }
+        user: { id: user._id, name: user.name, email: user.email, role: user.role, city: user.city, address: user.address, phone: user.phone, avatar: user.avatar || null }
     })
 }
 // ... existing imports and code ...
@@ -165,4 +166,23 @@ export const updateMyPassword = async (req, res) => {
         status: 'success',
         message: 'Password updated successfully'
     })
+}
+
+// Customer or chef uploads a profile photo (form field "photo", checked by middleware/upload.js)
+export const uploadMyPhoto = async (req, res) => {
+    const user = req.user
+    const oldAvatar = user.avatar
+    user.avatar = await saveImage(req, 'avatars')
+    await user.save()
+    await deleteImage(oldAvatar)
+    res.status(200).json({ status: 'success', message: 'Photo updated', avatar: user.avatar })
+}
+
+export const deleteMyPhoto = async (req, res) => {
+    const user = req.user
+    const oldAvatar = user.avatar
+    user.avatar = null
+    await user.save()
+    await deleteImage(oldAvatar)
+    res.status(200).json({ status: 'success', message: 'Photo removed', avatar: null })
 }
