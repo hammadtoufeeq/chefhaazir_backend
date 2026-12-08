@@ -60,7 +60,7 @@ export const login = async (req, res) => {
     res.cookie('refreshToken', refreshToken, { ...cookieOptions(), maxAge: REFRESH_COOKIE_MAX_AGE })
 
 
-    res.status(200).json({ status: 'success', message: 'Login successful', user: { id: user._id, name: user.name, email: user.email, role: user.role, city: user.city, avatar: user.avatar || null } })
+    res.status(200).json({ status: 'success', message: 'Login successful', user: { id: user._id, name: user.name, email: user.email, role: user.role, city: user.city, address: user.address, phone: user.phone, avatar: user.avatar || null } })
 }
 export const refresh = async (req, res) => {
     const refreshToken = req.cookies.refreshToken
