@@ -64,6 +64,9 @@ const chefProfileSchema = new mongoose.Schema(
         declarationAcceptedAt: {
             type: Date
         },
+        // Average of the star ratings this chef has received (kept up to date by reviews)
+        ratingAverage: { type: Number, default: 0, min: 0, max: 5 },
+        ratingCount: { type: Number, default: 0, min: 0 },
         approvalStatus: {
             type: String,
             enum: ['pending', 'approved', 'rejected'],
@@ -75,6 +78,7 @@ const chefProfileSchema = new mongoose.Schema(
 
 chefProfileSchema.index({ city: 1, approvalStatus: 1 })
 chefProfileSchema.index({ ratePerSlot: 1 })
+chefProfileSchema.index({ ratingAverage: -1, ratingCount: -1 })
 
 const ChefProfile = mongoose.model('ChefProfile', chefProfileSchema)
 

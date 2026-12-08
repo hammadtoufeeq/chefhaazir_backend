@@ -10,6 +10,7 @@ import groceryRoutes from './routes/groceryRoutes.js'
 import bookingRoutes from './routes/bookingRoutes.js'
 import settlementRoutes from './routes/settlementRoutes.js'
 import issueRoutes from './routes/issueRoutes.js'
+import reviewRoutes from './routes/reviewRoutes.js'
 
 const app = express()
 const PORT = process.env.PORT || 5000
@@ -46,6 +47,7 @@ app.use('/api/grocery', groceryRoutes)
 app.use('/api/bookings', bookingRoutes)
 app.use('/api/settlements', settlementRoutes)
 app.use('/api/issues', issueRoutes)
+app.use('/api/reviews', reviewRoutes)
 
 
 app.use((req, res) => {

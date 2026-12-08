@@ -199,7 +199,9 @@ export const updateMyProfile = async (req, res) => {
             address: profile.address,
             cuisines: profile.cuisines,
             ratePerSlot: profile.ratePerSlot,
-            bio: profile.bio
+            bio: profile.bio,
+            ratingAverage: profile.ratingAverage || 0,
+            ratingCount: profile.ratingCount || 0
         }
     })
 }
@@ -371,7 +373,7 @@ export const getChefs = async (req, res) => {
     const total = await ChefProfile.countDocuments(profileFilter)
     const profiles = await ChefProfile.find(profileFilter)
         .populate('user', 'name')
-        .sort(sort === 'price_asc' ? { ratePerSlot: 1, _id: 1 } : sort === 'price_desc' ? { ratePerSlot: -1, _id: 1 } : { createdAt: -1, _id: 1 })
+        .sort(sort === 'price_asc' ? { ratePerSlot: 1, _id: 1 } : sort === 'price_desc' ? { ratePerSlot: -1, _id: 1 } : sort === 'rating' ? { ratingAverage: -1, ratingCount: -1, _id: 1 } : { createdAt: -1, _id: 1 })
         .skip((page - 1) * limit)
         .limit(limit)
 
@@ -383,7 +385,9 @@ export const getChefs = async (req, res) => {
             city: profile.city,
             cuisines: profile.cuisines,
             ratePerSlot: profile.ratePerSlot,
-            bio: profile.bio
+            bio: profile.bio,
+            ratingAverage: profile.ratingAverage || 0,
+            ratingCount: profile.ratingCount || 0
         })),
         pagination: {
             page,

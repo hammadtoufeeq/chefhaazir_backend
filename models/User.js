@@ -48,6 +48,9 @@ const userSchema = new mongoose.Schema(
         suspendedReason: {
             type: String
         },
+        // Average of the star ratings this customer (rated by chefs, visible to chefs only) has received (kept up to date by reviews)
+        ratingAverage: { type: Number, default: 0, min: 0, max: 5 },
+        ratingCount: { type: Number, default: 0, min: 0 },
         refreshToken: {
             type: String,
             select: false

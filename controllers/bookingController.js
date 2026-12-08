@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { attachReviewState } from './reviewController.js'
 import Booking, { refreshBookingStatuses } from '../models/Booking.js'
 import ChefProfile from '../models/ChefProfile.js'
 import GroceryStore from '../models/GroceryStore.js'
@@ -194,7 +195,7 @@ export const getMyBookings = async (req, res) => {
 
     res.status(200).json({
         status: 'success',
-        bookings: customerBookings,
+        bookings: await attachReviewState(customerBookings, req.user._id),
         pagination: { page, limit, total, totalPages: Math.ceil(total / limit) }
     })
 }
@@ -371,7 +372,7 @@ export const getChefBookings = async (req, res) => {
 
     const total = await Booking.countDocuments(filter)
     const bookings = await Booking.find(filter)
-        .populate('customer', 'name')
+        .populate('customer', 'name ratingAverage ratingCount')
         // The store delivering this booking's groceries, so the chef can contact it
         .populate({ path: 'groceryStore', select: 'name city owner', populate: { path: 'owner', select: 'name phone' } })
         .sort({ slotStart: 1 })
@@ -389,7 +390,7 @@ export const getChefBookings = async (req, res) => {
 
     res.status(200).json({
         status: 'success',
-        bookings: safeBookings,
+        bookings: await attachReviewState(safeBookings, req.user._id),
         pagination: { page, limit, total, totalPages: Math.ceil(total / limit) }
     })
 }
